@@ -210,8 +210,9 @@ its totals: `sessions show <session> --stats` (and `--patterns`).
 
 ## Freshness model
 
-**Queries are read-only and never trigger indexing.** This eliminates write-lock
-contention when parallel processes query the index concurrently.
+**Queries are read-only and never trigger indexing**, except `sessions replay`, which
+first indexes the one session it reads when the index lacks it or its file changed.
+Other queries never write, so parallel queries do not contend for the write lock.
 
 **The index is kept fresh automatically by a Stop hook.** The ak plugin
 registers `hooks/convo-index-stop.py` on the `Stop` event (end of every

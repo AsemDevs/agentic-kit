@@ -295,8 +295,10 @@ is (`how`: exact, or inferred — split at the first `_` when the catalog never 
 plugin); an ambiguous name credits no one. Checked against the `system/init` records of 61
 headless runs: 3,101/3,101 MCP tool names, 1,449/1,449 skills, 349/349 agents.
 
-The index lives at `~/.claude/plugins/data/conversation-index/index.db`. Read-only
-queries never index; the Stop hook and `tracer trace index` are the only writers. The
+The index lives at `~/.claude/plugins/data/conversation-index/index.db`. Queries never
+index, except `sessions replay`, which first indexes the session it reads when the
+index lacks it or its file changed. The Stop hook and `tracer trace index` are the other
+writers. The
 manifest records the parser version each transcript was indexed with (`PARSER_VERSION`
 in `parser.py`); a lower one is stale, so a change to turn numbering re-derives every
 transcript still on disk on the next index pass instead of mixing two numberings.

@@ -223,6 +223,59 @@ def test_session_listing_shows_files_errors_and_duration():
     assert "files:" not in format_results([rec], QueryFilters(), 1)
 
 
+def test_replay_indexes_unindexed_worktree_session():
+    """A Desktop worktree transcript lives under the worktree's project folder, so
+    a Stop hook scoped to the main checkout never indexed it. Replay now heals
+    the session before reading, and still replays archived sessions whose file aged out."""
+    import os
+    import time
+    from unittest.mock import patch
+
+    from click.testing import CliRunner
+    from tracer import cli, db
+
+    uuid = "1a2b3c4d-0000-4000-8000-000000000001"
+    worktree = "/tmp/repo/.claude/worktrees/topic"
+    turns = [
+        {"type": "user", "timestamp": "2026-01-01T00:00:00Z", "cwd": worktree,
+         "message": {"role": "user", "content": "worktree prompt"}},
+        {"type": "assistant", "timestamp": "2026-01-01T00:00:01Z", "cwd": worktree,
+         "message": {"role": "assistant", "content": [{"type": "text", "text": "worktree answer"}]}},
+    ]
+    with tempfile.TemporaryDirectory() as td:
+        claude_dir = Path(td) / "claude"
+        transcript = claude_dir / "projects" / get_project_hash(worktree) / f"{uuid}.jsonl"
+        transcript.parent.mkdir(parents=True)
+        transcript.write_text("\n".join(json.dumps(m) for m in turns) + "\n")
+        index_db = Path(td) / "index.db"
+        get_write_connection(index_db).close()
+
+        runner = CliRunner()
+        with patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(claude_dir)}), patch.object(db, "DB_PATH", index_db):
+            res = runner.invoke(cli.cli, ["sessions", "replay", uuid[:8]])
+            assert res.exit_code == 0, res.output
+            assert "USER: worktree prompt" in res.output and "ASST: worktree answer" in res.output, res.output
+
+            # A newly appended turn is picked up on the next replay.
+            turns += [
+                {"type": "user", "timestamp": "2026-01-01T00:01:00Z", "cwd": worktree,
+                 "message": {"role": "user", "content": "second prompt"}},
+                {"type": "assistant", "timestamp": "2026-01-01T00:01:01Z", "cwd": worktree,
+                 "message": {"role": "assistant", "content": [{"type": "text", "text": "second answer"}]}},
+            ]
+            transcript.write_text("\n".join(json.dumps(m) for m in turns) + "\n")
+            os.utime(transcript, (time.time() + 5, time.time() + 5))
+            res = runner.invoke(cli.cli, ["sessions", "replay", uuid[:8]])
+            assert res.exit_code == 0, res.output
+            assert "USER: second prompt" in res.output and "ASST: second answer" in res.output, res.output
+
+            # Once the transcript ages out, replay still reads the archived rows by full UUID.
+            transcript.unlink()
+            res = runner.invoke(cli.cli, ["sessions", "replay", uuid])
+            assert res.exit_code == 0, res.output
+            assert "USER: worktree prompt" in res.output and "USER: second prompt" in res.output, res.output
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_"):

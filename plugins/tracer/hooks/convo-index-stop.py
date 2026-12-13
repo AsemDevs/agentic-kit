@@ -22,8 +22,7 @@ Behavior:
 We start the indexer in the project instead of passing a flag: cwd is the one input
 every entrypoint agrees on.
 
-Concurrency safety: the indexer holds a bounded lock that serializes writers, so it's
-safe to invoke concurrently with other hook runs or a manual `tracer index` invocation.
+Overlapping index runs can lose a run to "database is locked"; the next run catches up.
 """
 import os
 import re

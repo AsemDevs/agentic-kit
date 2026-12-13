@@ -232,6 +232,11 @@ def cmd_dialogue(args: argparse.Namespace):
     project_path = args.project or str(Path.cwd())
     project_hash = get_project_hash(project_path)
 
+    if args.session:
+        from .storage import ensure_session_indexed
+
+        ensure_session_indexed(args.session)
+
     con = get_readonly_connection()
     staleness_warning(project_hash, con)
 
@@ -246,10 +251,10 @@ def cmd_dialogue(args: argparse.Namespace):
     )
     records = query_dialogue(filters, con=con)
     if args.role == "user":
-        print(format_user_prompts(records, filters, con=con))
+        print(format_user_prompts(records, filters, con=con).rstrip("\n"))
         return
     full = "all" if getattr(args, "full", False) else "last"
-    print(format_dialogue(records, filters, con=con, full=full))
+    print(format_dialogue(records, filters, con=con, full=full).rstrip("\n"))
 
 
 def cmd_config(args: argparse.Namespace):
